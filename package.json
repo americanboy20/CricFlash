@@ -1,0 +1,11 @@
+{
+  "name": "cricflash",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node src/build.mjs --offline && bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "node scripts/check.mjs"
+  }
+}
