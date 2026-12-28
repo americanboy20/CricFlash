@@ -3,38 +3,50 @@ const paths={reload:'M20 11a8 8 0 1 0-2 6M20 4v7h-7',pin:'M19 10c0 5-7 12-7 12S5
 const icon=n=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[n]+'"/></svg>';
 const html=(id,s)=>{if($(id)._html!==s){$(id).innerHTML=s;$(id)._html=s}};
 const get=k=>{try{return JSON.parse(localStorage.getItem('cf27'+k))}catch{}},save=(k,v)=>{try{localStorage.setItem('cf27'+k,JSON.stringify(v))}catch{}};
-let en=get('en')||false,tab=0,selected=-1,over=-1,filter='all',alerts=false,audioCtx,toastTimer,lastOK=0,lastCheck=0,lastBall=0,failed=0,lastFetch={},busy={},timer;
-const t=(hi,eng)=>en?eng:hi,teams=['IND','SL'],full=i=>i?t('श्रीलंका','Sri Lanka'):t('भारत','India'),key=i=>i?'two':'one',digits=o=>Math.round(Number(o||0)*10)%10+Math.floor(Number(o||0))*6,format=o=>Math.floor(digits(o)/6)+'.'+digits(o)%6;
-const data={...seed};for(const k of ['one','two','fast','card']){let v=get(k);if(v?.time>(data[k]?.time||0))data[k]=v}
-const img=['data:image/png;base64,@@in.png','data:image/png;base64,@@lk.png'];
+let en=get('en')===true,tab=0,selected=-1,over=-1,filter='all',alerts=false,audioCtx,toastTimer;
+const t=(hi,eng)=>en?eng:hi, key=i=>'inn'+i;
+const digits=o=>Math.round(Number(o||0)*10)%10+Math.floor(Number(o||0))*6;
+const format=o=>Math.floor(digits(o)/6)+'.'+digits(o)%6;
+const names={IND:'भारत',SL:'श्रीलंका',ZIM:'ज़िम्बाब्वे',AUS:'ऑस्ट्रेलिया',NZ:'न्यूज़ीलैंड',ENG:'इंग्लैंड',RSA:'दक्षिण अफ्रीका',PAK:'पाकिस्तान',BAN:'बांग्लादेश',AFG:'अफ़ग़ानिस्तान',WI:'वेस्टइंडीज़'};
+const flags={IND:'🇮🇳',SL:'🇱🇰',ZIM:'🇿🇼',AUS:'🇦🇺',NZ:'🇳🇿',ENG:'🏴󠁧󠁢󠁥󠁮󠁧󠁿',RSA:'🇿🇦',PAK:'🇵🇰',BAN:'🇧🇩',AFG:'🇦🇫'};
+const full=team=>t(names[team.code]||team.name,team.name);
+const city=f=>t(f.hi||f.city,f.city);
+const desc=f=>f.bcci?t(['','पहला','दूसरा','तीसरा','चौथा','पाँचवाँ'][+f.desc[0]]+' '+({Test:'टेस्ट',ODI:'वनडे',T20I:'टी20'}[f.format]||f.format),f.desc):f.desc;
+const pair=f=>f.teams.map(x=>x.code).join(' vs ');
+const date=(ms,options)=>new Date(ms).toLocaleString(t('hi-IN','en-IN'),{timeZone:'Asia/Kolkata',...options});
+const day=ms=>date(ms,{day:'numeric',month:'short',year:'numeric'});
+const clock=ms=>date(ms,{hour:'numeric',minute:'2-digit',hour12:true})+' IST';
+const category=(f,now=Date.now())=>f.complete||now>f.end+3600000?'past':now<f.start?'upcoming':'today';
+const sorted=list=>[...list].sort((a,b)=>a.start-b.start);
+function defaultMatch(list,now=Date.now()){
+ const ordered=sorted(list), available=ordered.filter(f=>category(f,now)!=='past');
+ return available.find(f=>f.teams.some(x=>x.code==='IND'))||available[0]||ordered.at(-1);
+}
+let matches=seed.fixtures, match=defaultMatch(matches), data={}, timer, controller, changedAt=0;
+let lastOK=0, failed=false, pending=false, listState='loading', group='upcoming', navigation=0;
+const finish=()=>/^(complete[d]?|result|abandoned|finished|cancelled|no result)$/i.test(data.fast?.state);
+const liveIdx=()=>data.fast?.idx??0, inning=()=>selected===-1?liveIdx():selected;
+const batting=i=>data.fast?.scores[i]?.code;
+const bowling=i=>match.teams.find(team=>team.code!==batting(i))?.code;
+const roster=i=>data.card?.teams[i]?.players||[];
+function info(i){
+ const line=data.fast?.scores[i];
+ if(!line)return null;
+ const b=digits(line.o);
+ return {...line,o:format(line.o),b,rate:b?(line.r*6/b).toFixed(2):'0.00',lag:!data[key(i)]};
+}
 const norm=n=>(n||'').toLowerCase().replace(/[^a-z]/g,'').replace('chamindu','chamidu').replace('ratnayake','rathnayake').replace('chakravarthy','chakaravarthy');
 const find=(xs,n)=>xs?.find(p=>norm(p.name)===norm(n));
-const roster=i=>data.card?.teams[i]?.players||seed.card.teams[i].players;
-const finish=()=>/complete|result|abandon|finished|post.match/i.test(data.fast?.state+' '+data.card?.status)||/won by|match tied|no result/i.test(data.fast?.status+' '+data.card?.result);
-const liveIdx=()=>data.two||data.fast?.idx===1||data.card?.teams[1]?.score?1:0;
-const inning=()=>selected===-1?liveIdx():selected;
-function info(i){
- const m=data[key(i)],c=data.card?.teams[i],fast=data.fast?.scores.find(x=>x.n===i);
- const list=[m&&{...m,src:'map'},fast&&{...fast,src:'fast'},c?.score&&{r:+c.score.split('/')[0],w:+(c.score.split('/')[1]||10),o:c.overs,src:'card'}].filter(Boolean);
- const best=list.sort((a,b)=>digits(b.o)-digits(a.o)||b.r-a.r||b.w-a.w)[0];
- if(!best)return null;
- const {r,w,o}=best,b=digits(o);return{r,w,o:format(o),b,rate:b?(r*6/b).toFixed(2):'0.00',lag:!m||b>digits(m.o)||r>m.r||w>m.w}
-}
 function players(i,bowl=false){
- const m=data[key(i)],c=data.card?.teams[i],pool=roster(bowl?1-i:i);
- const cardAhead=digits(c?.overs)>digits(m?.o)||!m;
- let rows=bowl?(cardAhead?c?.bowl:m.bowl):(cardAhead?c?.players.filter(p=>p.r!=null):m.bats);
- if(!bowl&&data.fast?.idx===i&&digits(data.fast?.scores.find(x=>x.n===i)?.o)>=Math.max(digits(m?.o),digits(c?.overs))){
-  rows=[...(rows||[])];
-  for(const v of data.fast?.current||[]){const j=rows.findIndex(p=>norm(p.name)===norm(v.name));if(j<0)rows.push(v);else if(v.b>=rows[j].b)rows[j]=v}
- }
- return (rows||[]).map(p=>{
-  const q=find(pool,p.name),a=find(bowl?m?.bowl:m?.bats,p.name)||(!bowl&&find(data.fast?.current,p.name));
-  const sync=digits(data.fast?.scores.find(x=>x.n===i)?.o)>=digits(m?.o)&&i===data.fast?.idx;
-  const strike=!bowl&&(sync?data.fast.active[0]===a?.id:q?.strike);
-  const on=bowl?(sync?data.fast.bowler===a?.id:a?.id===m?.balls.at(-1)[4]):(sync?data.fast.active.includes(a?.id):q?.on);
-  return {...p,id:a?.id,pid:q?.id,team:bowl?1-i:i,out:q?.out==='not out'&&!on&&i===liveIdx()&&!finish()?null:q?.out,role:bowl,on:on&&!finish()&&i===liveIdx(),strike:strike&&!finish()&&i===liveIdx()};
- })
+ const m=data[key(i)],c=data.card?.teams[i],fast=data.fast;
+ const rows=(bowl?m?.bowl:m?.bats) || (bowl?c?.bowl:c?.players.filter(p=>p.r!=null)) || [];
+ return rows.map(p=>{
+  const q=bowl?null:find(roster(i),p.name);
+  const active=i===liveIdx()&&!finish()&&fresh();
+  const on=active&&(bowl?fast.bowler===p.id:fast.active?.includes(p.id)||q?.on);
+  return {...p,id:m?p.id:null,image:q?.image,out:q?.out,role:bowl,on,
+    strike:active&&!bowl&&(fast.active?.[0]===p.id||q?.strike)};
+ });
 }
 function deliveries(i){
  const m=data[key(i)];let r=0,w=0;
@@ -48,40 +60,100 @@ function deliveries(i){
   return {i,index,num,label,runs,bat,bowl,ts,wk,six,four,extra,type,text,r,w,over:Math.floor(+num),hitter:m.bats.find(p=>p.id===bat)?.name||'—',pitcher:m.bowl.find(p=>p.id===bowl)?.name||'—'};
  })
 }
-const stamp=x=>new Date(x).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
-const fresh=()=>lastOK&&Date.now()-lastOK<14000&&Date.now()-lastCheck<24000&&Date.now()-Math.max(data.fast?.time||0,data.card?.time||0,data[key(liveIdx())]?.time||0)<140000;
-const dot=b=>'<button class="bubble '+b.type+'" data-ball="'+b.i+':'+b.index+'" aria-label="'+b.num+' '+esc(b.text)+'">'+esc(b.label)+'</button>';
+function fresh(now=Date.now()){
+ const stamp=data.fast?.time;
+ return !!(stamp && data.checked && lastOK && !failed && !finish() && !match.complete && now>=match.start &&
+   now<=match.end+3600000 && now>=stamp && now-stamp<140000 && now>=data.checked && now-data.checked<45000 && now-lastOK<45000 &&
+   (!changedAt||now-changedAt<140000) && /^(in progress|live)$/i.test(data.fast.state));
+}
+const dot=b=>'<button class="bubble '+b.type+'" data-ball="'+b.i+':'+b.index+'" aria-label="'+esc(b.num+' '+b.text)+'">'+esc(b.label)+'</button>';
+function links(){
+ const link=(url,name)=>'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+name+'</a>';
+ const slug=match.teams.map(x=>x.name.toLowerCase().replaceAll(' ','-')).join('-vs-');
+ return (match.bcci?link('https://www.bcci.tv/matches/'+match.bcci+'/'+slug+'/'+(Date.now()<match.start?'match-details':'scorecard'),'BCCI')+' · ':'')+
+   link('https://www.cricbuzz.com/live-cricket-scores/'+match.id,'Cricbuzz');
+}
+function translatedStatus(value){
+ if(en)return value;
+ return value.replace(/^(.+) (?:win|won) by (\d+) runs?$/i,'$1 $2 रन से जीता')
+   .replace(/^(.+) (?:win|won) by (\d+) (wkts?|wickets?)$/i,'$1 $2 विकेट से जीता')
+   .replace(/^(.+) need (\d+) runs?$/i,'$1 को $2 रन चाहिए')
+   .replace(/Day (\d+): Lunch Break/i,'दिन $1 · लंच ब्रेक')
+   .replace(/Day (\d+): Stumps/i,'दिन $1 का खेल समाप्त')
+   .replace(/Innings Break/i,'पारी का ब्रेक')
+   .replace(/India\b/g,'भारत');
+}
 function board(){
- const i=liveIdx(),x=info(i),done=finish(),m=data[key(i)],f=data.fast,c=data.card;
- let status=done?(/won|tied|no result/i.test(f?.status)?f.status:c.result):i?(c?.result&&/DLS|rain|reduced/i.test(c.result)?c.result:''):x.b>=120||x.w===10?t('श्रीलंका का लक्ष्य ','Target for Sri Lanka · ')+(x.r+1):t('भारत ने टॉस जीतकर बल्लेबाज़ी चुनी','India won the toss and chose to bat');
- const left=Math.max(0,120-x.b),need=i?Math.max(0,(f?.target||info(0).r+1)-x.r):0;
- if(i&&!done&&!status)status=en?'Sri Lanka need '+need+' off '+left+' balls':'श्रीलंका को '+left+' गेंदों में '+need+' रन चाहिए';
- if(!done&&/rain|interrupt|delay|stopped/i.test(f?.status))status=f.status;
- const live=fresh();
- const badge=done?t('समाप्त','FINAL'):live?t('लाइव','LIVE'):lastOK||failed?t('आखिरी स्कोर','LAST SCORE'):t('जुड़ रहा है…','CONNECTING');
- const time=(live&&lastCheck)||Math.max(f?.time||0,c?.time||0,m?.time||0);
- html('connection',icon('clock')+(done?'':live?t('जाँच ','Checked '):t('अपडेट ','Updated '))+stamp(time)+' IST');
- html('network',!live&&!done&&(failed||lastOK)?t('ताज़ा स्कोर मिलने में देरी है। ','Score updates are delayed. ')+'<a href="https://www.cricbuzz.com/live-cricket-scores/151668/ind-vs-sl-3rd-t20i-sri-lanka-tour-of-india-2026" target="_blank" rel="noopener">'+t('Cricbuzz पर देखें','Check Cricbuzz')+'</a>':'');
- html('board','<div class="badge '+(!done&&live?'live':'')+'">'+badge+'</div><div class="teams">'+[0,1].map(j=>{
- const y=info(j);return '<div><div class="names"><img class="flag" src="'+img[j]+'" alt="">'+full(j)+'</div><div class="score '+(!y?'wait':'')+'">'+(y?y.r+'/'+y.w:'—')+'</div><div class="overs">'+(y?y.o+t(' ओवर',' overs'):t('बल्लेबाज़ी बाकी','Yet to bat'))+'</div></div>'
+ const i=liveIdx(),x=info(i),done=finish(),f=data.fast,live=fresh(),future=Date.now()<match.start;
+ const stale=!!x&&!live&&!done;
+ const badge=done?t('समाप्त','FINAL'):future?t('आगामी मैच','UPCOMING'):live?t('लाइव','LIVE'):
+   stale?t('पुराना स्कोर','OLD SCORE'):pending?t('जाँच जारी है','CHECKING'):t('स्कोर उपलब्ध नहीं','NO SCORE');
+ const updated=f?.time||data.checked;
+ html('connection',icon('clock')+(updated?(f?.time?t('स्कोर ','Score '):t('जाँच ','Checked '))+day(updated)+' · '+clock(updated):clock(match.start)));
+ const warning=stale?t('यह लाइव स्कोर नहीं है। आखिरी उपलब्ध स्कोर दिख रहा है।','Updates paused. Showing the last available score.'):
+   failed&&!x&&!future?t('स्कोर की पुष्टि नहीं हो सकी। स्रोत पर देखें।','Could not verify the score. Check the source.'):
+   done&&!lastOK?t('सहेजा हुआ अंतिम स्कोर','Saved final score'):'';
+ html('network',warning?warning+' · '+links():'');
+ const status=future?date(match.start,{weekday:'long'})+' · '+day(match.start)+' · '+clock(match.start):
+   translatedStatus(f?.status||'')||t('स्रोत से स्कोर का इंतज़ार है','Waiting for a score from the source');
+ $('board').parentElement.classList.toggle('preview',!x);
+ html('board','<div class="badge '+(live?'live':stale?'old':'')+'">'+badge+'</div><div class="teams">'+match.teams.map(team=>{
+   const scores=(f?.scores||[]).filter(s=>s.code===team.code);
+   const flag=flags[team.code]||'';
+   const value=scores.map(s=>s.r+'/'+s.w+(s.declared?'d':'')).join(' & ');
+   return '<div><div class="names">'+esc(full(team))+'</div><div class="score '+(scores.length>1?'multi':'')+'">'+
+     (x?value||'—':'<span class="emoji">'+flag+'</span>'+esc(team.code))+'</div><div class="overs">'+
+     (x?(scores.length?scores.map(s=>format(s.o)).join(' & ')+t(' ओवर',' overs'):t('बल्लेबाज़ी बाकी','Yet to bat')):'')+'</div></div>';
  }).join('<span class="versus">VS</span>')+'</div><div class="status">'+esc(status)+'</div>');
+ document.title=pair(match)+' · '+match.desc+' | CricFlash';
+ if(!x){
+   html('recent','<div class="strip venue">'+icon('pin')+esc(match.venue||city(match))+'</div>');return;
+ }
  const ds=deliveries(i),recent=ds.filter(b=>b.over===ds.at(-1)?.over);
  const stat=(k,v)=>'<div class="stat"><span>'+k+'</span><b>'+v+'</b></div>';
- html('recent','<div class="strip">'+stat(t('रन रेट','CRR'),x.rate)+(i&&!done&&left?stat(t('ज़रूरी रेट','RRR'),(6*need/left).toFixed(2)):stat(t('चौके','Fours'),players(i).reduce((n,p)=>n+p.f,0)))+stat(t('छक्के','Sixes'),players(i).reduce((n,p)=>n+p.s,0))+'<div class="balls"><span class="muted">'+(recent.length?t('ओवर ','Over ')+(recent[0].over+1):t('गेंदों का इंतज़ार','Awaiting balls'))+'</span>'+recent.map(dot).join('')+'</div></div>');
- document.title='IND '+info(0).r+'/'+info(0).w+' · SL '+(info(1)?info(1).r+'/'+info(1).w:'')+' | CricFlash';
+ const rows=players(i);
+ html('recent','<div class="strip">'+stat(t('रन रेट','CRR'),x.rate)+
+   (f.target&&!done?stat(t('लक्ष्य','Target'),f.target):'')+
+   (rows.length?stat(t('चौके','Fours'),rows.reduce((n,p)=>n+(+p.f||0),0))+stat(t('छक्के','Sixes'),rows.reduce((n,p)=>n+(+p.s||0),0)):'')+
+   (recent.length?'<div class="balls"><span class="muted">'+t('ओवर ','Over ')+(recent[0].over+1)+'</span>'+recent.map(dot).join('')+'</div>':'')+'</div>');
+}
+function matchRow(f){
+ return '<button class="fixture" data-match="'+f.id+'" aria-pressed="'+(match.id===f.id)+'"><span><b>'+esc(pair(f))+'</b><small>'+
+   esc([desc(f),city(f)].filter(Boolean).join(' · '))+'</small></span><span>'+day(f.start)+'<small>'+clock(f.start)+'</small></span></button>';
+}
+function lineup(){
+ const upcoming=sorted(matches.filter(f=>category(f)==='upcoming'&&f.id!==match.id));
+ const related=upcoming.filter(f=>f.series===match.series);
+ const list=related.length?related:upcoming;
+ return '<section class="panel lineup"><div class="head"><h2>'+icon('clock')+
+   (related.length?t('सीरीज़ के बाकी मैच','More in this series'):t('आगामी मैच','Upcoming matches'))+
+   '</h2><button class="link" data-open>'+t('सभी मैच','All matches')+' →</button></div>'+
+   (list.slice(0,5).map(matchRow).join('')||'<div class="empty">'+t('मैच चुनें या Cricbuzz लिंक डालें','Choose a match or enter a Cricbuzz link')+'</div>')+'</section>';
+}
+function results(){
+ const q=$('query').value.trim().toLowerCase();
+ const list=sorted(matches.filter(f=>q?[pair(f),...f.teams.flatMap(x=>[x.name,full(x)]),f.venue,city(f),f.desc,desc(f),f.series,f.id].join(' ').toLowerCase().includes(q):category(f)===group));
+ if(group==='past'&&!q)list.reverse();
+ html('groups',[['today',t('जारी','In play')],['upcoming',t('आगामी','Upcoming')],['past',t('पुराने','Past')]].map(([k,label])=>'<button data-group="'+k+'" class="'+(!q&&k===group?'chosen':'')+'">'+label+'</button>').join(''));
+ html('results',list.map(matchRow).join('')||'<div class="empty">'+t('मैच नहीं मिला। Cricbuzz लिंक या ID डालें।','No matches. Try a Cricbuzz link or ID.')+'</div>');
+}
+function picker(){
+ group=category(match);
+ dialog(t('मैच चुनें','Choose match'),'<form id="search"><input type="search" id="query" autocomplete="off" aria-label="'+t('मैच खोजें','Search matches')+'" placeholder="'+t('टीम, शहर, Cricbuzz लिंक या ID','Team, city, Cricbuzz URL or ID')+'"><button class="link">'+t('खोलें','Open')+'</button></form><div class="filters" id="groups"></div><div id="results"></div>');
+ results();
 }
 function person(p,more){
- const pic=p.pid?'<img loading="lazy" alt="" src="https://h4jcotsb7wdf7blj.public.blob.vercel-storage.com/player/9061/'+(p.team?8:6)+'/'+esc(p.pid)+'.png" onerror="this.remove()">':'';
+ const pic=/^https:\/\/h4jcotsb7wdf7blj\.public\.blob\.vercel-storage\.com\/player\/[0-9/]+\.png$/.test(p.image)?'<img loading="lazy" alt="" src="'+esc(p.image)+'" onerror="this.remove()">':'';
  return '<button class="player" data-player="'+(p.role?'o':'b')+':'+esc(p.id||0)+'" '+(!p.id?'disabled':'')+'><span class="avatar">'+esc(p.name.split(' ').map(s=>s[0]).slice(0,2).join(''))+pic+'</span><span>'+esc(p.name)+(p.strike?' <b class="lit">*</b>':'')+(more&&p.out?'<small>'+esc(p.out==='not out'?t('नाबाद','Not out'):p.out)+'</small>':'')+'</span></button>';
 }
 function table(i,bowl,compact){
- let rows=players(i,bowl),m=data[key(i)],c=data.card?.teams[i];
+ let rows=players(i,bowl),c=data.card?.teams[i];
  if(compact){
    const active=rows.filter(p=>p.on);
-   rows=active.length?active:bowl?rows.filter(p=>p.id===m?.balls.at(-1)[4]):rows.slice(-2);
+   rows=active.length?active:rows.slice(-2);
  }
  let heading=bowl?t('गेंदबाज़ी','Bowling'):t('बल्लेबाज़ी','Batting');
- let s='<section class="panel"><div class="head"><h2>'+icon(bowl?'ball':'bat')+heading+'</h2>'+(compact?'<button class="link" data-tab="1">'+t('पूरा स्कोरकार्ड','Full scorecard')+'</button>':'<span class="hint">'+teams[bowl?1-i:i]+'</span>')+'</div>';
+ let s='<section class="panel"><div class="head"><h2>'+icon(bowl?'ball':'bat')+heading+'</h2>'+(compact?'<button class="link" data-tab="1">'+t('पूरा स्कोरकार्ड','Full scorecard')+'</button>':'<span class="hint">'+esc(bowl?bowling(i):batting(i))+'</span>')+'</div>';
  const labels=bowl?[t('गेंदबाज़','Bowler'),'O','M','R','W','ECO']:[t('बल्लेबाज़','Batter'),'R','B','4s','6s','SR'];
  if(rows.length)s+='<table class="table"><thead><tr>'+labels.map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+rows.map(p=>'<tr><td>'+person(p,!compact&&!bowl)+'</td>'+(bowl?[format(p.o),p.m,p.r,p.w,(+p.e).toFixed(2)]:[p.r,p.b,p.f,p.s,(+p.sr).toFixed(2)]).map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
  if(!compact&&!bowl){
@@ -94,19 +166,26 @@ function table(i,bowl,compact){
 const feedRow=b=>'<button class="feedrow" data-ball="'+b.i+':'+b.index+'"><time>'+esc(b.num)+'</time><span class="bubble '+b.type+'">'+esc(b.label)+'</span><div><strong>'+esc(b.text)+'</strong><small>'+esc(b.pitcher)+t(' से ',' to ')+esc(b.hitter)+'</small></div></button>';
 function graph(ds){
  const buckets=[];for(const b of ds){let item=buckets[b.over]??={r:0,w:0};item.r+=b.runs;item.w+=b.wk?1:0}
- const high=Math.max(8,...buckets.map(v=>v.r));
+ const high=Math.max(8,...Array.from(buckets,v=>v?.r||0));
  return '<section class="panel"><div class="head"><h2>'+icon('chart')+t('हर ओवर के रन','Runs per over')+'</h2><span class="hint">'+t('लाल बिंदु = विकेट','Red dot = wicket')+'</span></div><div class="bars">'+buckets.map((v,j)=>'<button data-over="'+j+'" class="'+(v.w?'wicket':'')+'" style="height:'+Math.max(3,v.r*84/high)+'%" aria-label="Over '+(j+1)+', '+v.r+' runs"><i>'+v.r+'</i><span>'+(j+1)+'</span></button>').join('')+'</div></section>'
 }
 function render(){
- const i=inning(),ds=deliveries(i),x=info(i),m=data[key(i)];
+ const i=inning(),ds=deliveries(i),x=info(i);
  document.documentElement.lang=en?'en':'hi';$('language').textContent=t('EN','हिं');$('language').ariaLabel=t('Switch to English','हिन्दी में देखें');
  $('alert').ariaLabel=t('चौके, छक्के और विकेट की आवाज़','Boundary and wicket sound');$('alert').setAttribute('aria-pressed',alerts);$('alert').className=alerts?'on':'';html('alert',icon('bell'));
- html('details','<b>'+t('तीसरा T20I','3rd T20I')+'</b> · '+t('27 दिसम्बर','27 Dec')+' '+icon('pin')+t('पुणे','Pune'));
+ $('reload').ariaLabel=t('फिर से जाँचें','Refresh');
+ $('alert').hidden=!info(liveIdx());
+ $('choose').textContent=t('मैच चुनें','Choose match')+'  ▾';
+ html('listing',listState==='loading'?t('मैच खोज रहे हैं…','Loading fixtures…'):listState==='failed'||listState==='partial'?t('सूची अधूरी हो सकती है','Limited schedule'):matches.length+t(' मैच',' matches'));
+ html('details','<b>'+esc(desc(match))+'</b> · '+day(match.start)+' '+icon('pin')+esc(city(match)));
+ html('source',esc(data.source?t('स्कोर स्रोत · ','Score source · ')+data.source:match.series)+(data.source&&data[key(inning())]?t(' · गेंदें Cricbuzz से',' · Balls via Cricbuzz'):''));
+ html('links',links());
  board();
+ if(!info(liveIdx())){html('tabs','');html('view',lineup());return}
  html('tabs',[t('मैच','Overview'),t('स्कोरकार्ड','Scorecard'),t('हर गेंद','Ball by ball')].map((n,j)=>'<button aria-pressed="'+(tab===j)+'" data-tab="'+j+'" class="'+(tab===j?'chosen':'')+'">'+icon(['live','card','list'][j])+n+'</button>').join(''));
  let out='';
- if(tab)out+='<div class="toolbar"><div class="filters">'+teams.map((n,j)=>'<button data-team="'+j+'" class="'+(i===j?'chosen':'')+'">'+n+(info(j)?' '+info(j).r+'/'+info(j).w:'')+'</button>').join('')+'</div>'+(tab===2?'<select id="overs" aria-label="Over"><option value="-1">'+t('सभी ओवर','All overs')+'</option>'+[...new Set(ds.map(b=>b.over))].reverse().map(j=>'<option value="'+j+'" '+(j===over?'selected':'')+'>'+t('ओवर ','Over ')+(j+1)+'</option>').join('')+'</select>':'')+'</div>';
- if(x?.lag)out+='<div class="notice">'+t('गेंदों का ब्योरा ','Ball details through ')+(m?format(m.o):'—')+t(' ओवर तक है। अपडेट जारी है।',' overs. Updating…')+'</div>';
+ if(tab)out+='<div class="toolbar"><div class="filters">'+data.fast.scores.map(({code:n},j)=>'<button data-team="'+j+'" class="'+(i===j?'chosen':'')+'">'+esc(n)+' · '+(j+1)+(info(j)?' '+info(j).r+'/'+info(j).w:'')+'</button>').join('')+'</div>'+(tab===2?'<select id="overs" aria-label="Over"><option value="-1">'+t('सभी ओवर','All overs')+'</option>'+[...new Set(ds.map(b=>b.over))].reverse().map(j=>'<option value="'+j+'" '+(j===over?'selected':'')+'>'+t('ओवर ','Over ')+(j+1)+'</option>').join('')+'</select>':'')+'</div>';
+ if(x?.lag)out+='<div class="notice">'+t('इस पारी की गेंदों का सत्यापित ब्योरा अभी उपलब्ध नहीं है।','Verified ball details unavailable for this innings.')+'</div>';
  if(!tab){
   out+='<div class="grid"><div class="stack">'+table(i,false,true)+table(i,true,true)+(ds.length?graph(ds):'')+'</div><section class="panel"><div class="head"><h2>'+icon('live')+t('ताज़ा गेंदें','Latest balls')+'</h2><button class="link" data-tab="2">'+t('सभी देखें','View all')+'</button></div>'+(ds.slice(-6).reverse().map(feedRow).join('')||'<div class="empty">'+t('गेंदों का इंतज़ार','Awaiting deliveries')+'</div>')+'</section></div>';
  }else if(tab===1){
@@ -117,11 +196,10 @@ function render(){
   const show=ds.filter(b=>(over===-1||b.over===over)&&(filter==='all'||b[filter])).reverse();
   out+='<div class="stack timeline">'+([...new Set(show.map(b=>b.over))].map(j=>{
     const group=ds.filter(b=>b.over===j),end=group.at(-1);
-    return '<section class="panel"><div class="summary"><b>'+t('ओवर ','Over ')+(j+1)+'</b><span>'+group.reduce((n,b)=>n+b.runs,0)+t(' रन',' runs')+' · '+teams[i]+' '+end.r+'/'+end.w+'</span></div>'+show.filter(b=>b.over===j).map(feedRow).join('')+'</section>'
+    return '<section class="panel"><div class="summary"><b>'+t('ओवर ','Over ')+(j+1)+'</b><span>'+group.reduce((n,b)=>n+b.runs,0)+t(' रन',' runs')+' · '+batting(i)+' '+end.r+'/'+end.w+'</span></div>'+show.filter(b=>b.over===j).map(feedRow).join('')+'</section>'
   }).join('')||'<div class="empty">'+(x?t('इस फ़िल्टर में कोई गेंद नहीं मिली','No matching deliveries'):t('पारी शुरू नहीं हुई है','Innings yet to start'))+'</div>')+'</div>';
  }
  if(document.activeElement?.id!=='overs')html('view',out);
- html('source',t('27 दिसम्बर 2026 · महाराष्ट्र क्रिकेट एसोसिएशन स्टेडियम, पुणे','27 Dec 2026 · Maharashtra Cricket Association Stadium, Pune'));
 }
 function notify(msg){$('toast').textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').textContent='',2600)}
 function ping(wk=false){
@@ -137,11 +215,15 @@ function dialog(title,inside){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b){if(e.target===$('modal')&&e.target.getBoundingClientRect().top>e.clientY)$('modal').close();return}
  const d=b.dataset;
- if('close'in d){$('modal').close();return}
+ if('close'in d){navigation++;$('modal').close();return}
+ if(b.id==='choose'||'open'in d){picker();return}
+ if('group'in d){group=d.group;$('query').value='';results();return}
+ if('match'in d){openId(d.match);return}
+ if(b.closest('form'))return;
  if('ball'in d){
   const [i,j]=d.ball.split(':').map(Number),a=deliveries(i)[j];if(!a)return;
   const p=players(i).find(x=>x.id===a.bat);
-  dialog(teams[i]+' · '+a.num+' · '+a.text,'<div class="summary"><span>'+esc(a.pitcher)+t(' से ',' to ')+esc(a.hitter)+'</span><b>'+a.r+'/'+a.w+'</b></div>'+(a.wk&&p?.out?'<div class="foot">'+esc(p.out)+'</div>':'')+'<div class="foot">'+t('इस ओवर की गेंदें','Deliveries this over')+'</div><div class="balls" style="padding:0 10px 20px">'+deliveries(i).filter(v=>v.over===a.over).map(v=>dot(v).replace('class="bubble',''+(v.index===j?'style="outline:2px solid white;outline-offset:2px" ':'')+'class="bubble')).join('')+'</div>');return;
+  dialog(batting(i)+' · '+a.num+' · '+a.text,'<div class="summary"><span>'+esc(a.pitcher)+t(' से ',' to ')+esc(a.hitter)+'</span><b>'+a.r+'/'+a.w+'</b></div>'+(a.wk&&p?.out?'<div class="foot">'+esc(p.out)+'</div>':'')+'<div class="foot">'+t('इस ओवर की गेंदें','Deliveries this over')+'</div><div class="balls" style="padding:0 10px 20px">'+deliveries(i).filter(v=>v.over===a.over).map(v=>dot(v).replace('class="bubble',''+(v.index===j?'style="outline:2px solid white;outline-offset:2px" ':'')+'class="bubble')).join('')+'</div>');return;
  }
  if('player'in d){
   const [role,id]=d.player.split(':'),i=inning(),bowl=role==='o',p=players(i,bowl).find(v=>v.id===+id);if(!p)return;
@@ -158,52 +240,126 @@ document.addEventListener('click',e=>{
  else if('filter'in d)filter=d.filter;
  else if('over'in d){over=+d.over;tab=2;selected=-1;filter='all'}
  render();
+ if(('team'in d||'tab'in d)&&!data[key(inning())])sync();
  if('over'in d||b.classList.contains('link'))$('tabs').scrollIntoView({behavior:'smooth'});
 });
 document.addEventListener('change',e=>{if(e.target.id==='overs'){over=+e.target.value;e.target.blur();render()}});
-async function request(k){
- if(busy[k])return busy[k];
- lastFetch[k]=Date.now();
- busy[k]=(async()=>{
- try{
-   const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),24500);
-   const r=await fetch('/score/'+k,{signal:ctl.signal,cache:'no-store'});clearTimeout(timeout);
-   if(!r.ok)throw Error('missing');
-   const v=await r.json();if(!v.checked||!v.time)throw Error('bad time');
-   const prev=data[k],idx=liveIdx();
-   if(k==='fast'||k===key(idx)||k==='card'&&v.time>=(data.fast?.time||0)){lastOK=Date.now();lastCheck=Math.max(lastCheck,v.checked);failed=0}
-   const changed=!prev||v.time>=prev.time&&JSON.stringify({...prev,checked:0,time:0})!==JSON.stringify({...v,checked:0,time:0});
-   if(!prev||v.time>=prev.time){data[k]=v;if(changed)save(k,v)}
-   if(v.balls&&v.time>lastBall){
-    const b=deliveries(k==='one'?0:1).at(-1);
-    if(alerts&&lastBall&&Date.now()-b.ts<90000&&(b.four||b.six||b.wk)){ping(b.wk);notify(b.num+' · '+b.text+' · '+b.hitter)}
-    lastBall=v.time;
-   }
-   if(changed)render();else board();
-   if(k==='fast'&&(info(liveIdx())?.lag||liveIdx()!==idx))request(key(liveIdx()));
-   return true;
- }catch{if(k==='fast')failed++;board();return false}finally{delete busy[k]}
- })();
- return busy[k];
+document.addEventListener('input',e=>{if(e.target.id==='query'){navigation++;results()}});
+document.addEventListener('cancel',()=>{navigation++},true);
+document.addEventListener('submit',async e=>{
+ if(e.target.id!=='search')return;
+ e.preventDefault();
+ const q=$('query').value.trim();
+ const id=q.match(/^(?:https?:\/\/(?:www\.|m\.)?cricbuzz\.com\/(?:live-cricket-scores|live-cricket-scorecard|cricket-match-facts)\/)?([1-9]\d{0,8})(?:\/.*)?$/i)?.[1];
+ if(id)await openId(id);
+ else $('results').querySelector('button')?.click();
+});
+async function fetchJSON(url,signal=AbortSignal.timeout(20000)){
+ const res=await fetch(url,{signal,cache:'no-store'});
+ if(!res.ok)throw Error('Unavailable');
+ return res.json();
 }
-function sync(manual=false){
+async function openId(id){
+ const turn=++navigation;
+ let f=matches.find(item=>item.id===id);
+ if(!f){
+   try {
+     html($('results')?'results':'listing',t('मैच खोज रहे हैं…','Looking up match…'));
+     f=await fetchJSON('/match/'+id);
+     if(turn!==navigation)return;
+     if(f.id!==id)throw Error();
+     matches=[...matches,f];
+   }catch{
+     if(turn===navigation){
+       const msg=t('इस ID के मैच की पुष्टि नहीं हुई।','Could not verify this match ID.');
+       if($('results'))html('results','<div class="empty">'+msg+'</div>');else notify(msg);
+     }
+     return;
+   }
+ }
+ choose(f);
+}
+function choose(f){
+ navigation++;controller?.abort();clearTimeout(timer);
+ $('modal').close();$('modal').replaceChildren();$('reload').classList.remove('spinning');
+ match=f;tab=0;selected=over=-1;filter='all';lastOK=changedAt=0;failed=pending=false;
+ const stored=get('match:'+match.id);
+ data=match.id===seed.archive.id?seed.archive:{};
+ if(match.start<=Date.now()&&stored?.id===match.id&&stored.fast?.scores?.length&&
+    stored.checked>(data.checked||0)&&(!data.fast||/complete/i.test(stored.fast.state)))data=stored;
+ history.replaceState(null,'','?match='+match.id);
+ render();sync();
+}
+function accept(v){
+ if(v.id!==match.id||!v.fast?.scores?.length||!v.checked)return false;
+ if(finish()&&!/complete|result|finished|abandon|cancel/i.test(v.fast.state))return false;
+ if(data.fast?.time && v.fast.time && v.fast.time<data.fast.time && !/complete/i.test(v.fast.state))return false;
+ for(const line of v.fast.scores){
+   const k=key(line.n);
+   if(!v[k]&&data[k]&&JSON.stringify(line)===JSON.stringify(data.fast.scores[line.n]))v[k]=data[k];
+ }
+ const prev=data[key(v.fast.idx)]?.time, ds=v[key(v.fast.idx)];
+ if(!changedAt||JSON.stringify(data.fast?.scores)!==JSON.stringify(v.fast.scores))changedAt=Date.now();
+ data=v;lastOK=Date.now();failed=false;
+ if(finish())match.complete=true;
+ if(alerts&&prev&&ds?.time>prev&&fresh()){
+   const b=deliveries(liveIdx()).at(-1);
+   if(b&&(b.four||b.six||b.wk)){ping(b.wk);notify(b.num+' · '+b.text+' · '+b.hitter)}
+ }
+ save('match:'+match.id,v);
+ return true;
+}
+async function sync(manual=false){
  clearTimeout(timer);
  if(document.hidden&&!manual)return;
- const now=Date.now(),i=liveIdx(),done=finish();
- let calls=[];
- function schedule(k,interval){if(manual||!lastFetch[k]||(!done&&now-lastFetch[k]>=interval)||(done&&info(i)?.lag&&now-lastFetch[k]>=30000))calls.push(request(k))}
- schedule('fast',failed>=3?5500:2100);schedule('card',30000);
- schedule(key(i),info(i)?.lag?2200:8500);
- if(i&&(!data.one||info(0)?.lag||manual||!lastFetch.one))schedule('one',15000);
- if(manual){$('reload').classList.add('spinning');Promise.all(calls).then(r=>{$('reload').classList.remove('spinning');notify(r.some(Boolean)?t('स्कोर जाँच लिया','Score checked'):t('कनेक्शन नहीं मिला। आखिरी स्कोर दिख रहा है।','Offline. Showing last score.'))})}
- board();timer=setTimeout(sync,done?30000:1100);
+ const before=match.start-Date.now();
+ if(before>0){
+   render();timer=setTimeout(sync,Math.min(before+100,60000));
+   if(manual){loadMatches();notify(t('मैच अभी शुरू नहीं हुआ','Match has not started'))}
+   return;
+ }
+ controller?.abort();
+ const current=controller=new AbortController();
+ const timeout=setTimeout(()=>current.abort(),27000);
+ pending=true;
+ if(manual)$('reload').classList.add('spinning');
+ board();
+ try{
+   const params=new URLSearchParams();
+   if(selected>=0)params.set('innings',selected);
+   if(!match.teams[0].id)params.set('lookup','1');
+   const path='/score/'+match.id+(params.size?'?'+params:'');
+   const value=await fetchJSON(path,current.signal);
+   if(controller!==current)return;
+   if(!accept(value))throw Error('Invalid score');
+ }catch{if(controller===current)failed=true}
+ finally{
+   clearTimeout(timeout);
+   if(controller===current){
+     pending=false;$('reload').classList.remove('spinning');render();
+     if(manual)notify(failed?t('नया स्कोर नहीं मिला','No new score available'):t('स्कोर जाँच लिया','Score checked'));
+     if(!finish()&&category(match)!=='past')timer=setTimeout(sync,failed?30000:12000);
+   }
+ }
 }
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastFetch={};sync()}});
-window.addEventListener('online',()=>{lastFetch={};sync()});
+async function loadMatches(){
+ try{
+   const list=await fetchJSON('/matches');
+   matches=list.matches;
+   if(!requested&&navigation===1&&category(match)==='past'&&matches.some(f=>category(f)!=='past'))choose(defaultMatch(matches));
+   if(!matches.some(f=>f.id===match.id))matches.push(match);
+   listState=list.partial?'partial':'ok';
+ }catch{listState='failed'}
+ render();
+ if($('modal').open&&$('query'))results();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();loadMatches()}});
+window.addEventListener('online',()=>{sync();loadMatches()});
+window.addEventListener('offline',()=>{failed=true;board()});
 function stadium(){
  const el=document.querySelector('canvas'),w=el.clientWidth,h=el.clientHeight;if(!w||!h)return;
  const px=Math.min(2,window.devicePixelRatio||1);el.width=w*px;el.height=h*px;
- const c=el.getContext('2d');c.scale(px,px);let n=151668;
+ const c=el.getContext('2d');c.scale(px,px);let n=12345;
  function rand(){n=n*16807%2147483647;return n/2147483647}
  function glow(x,y,r,rgb,a){let g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba('+rgb+','+a+')');g.addColorStop(1,'rgba('+rgb+',0)');c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)}
  c.fillStyle='#071831';c.fillRect(0,0,w,h);glow(w*.18,h*.69,w*.52,'16,91,183',.85);glow(w*.93,h*.73,w*.46,'58,83,159',.83);
@@ -227,4 +383,14 @@ function stadium(){
  const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#04112000');g.addColorStop(.45,'#050e2044');g.addColorStop(1,'#061122e8');c.fillStyle=g;c.fillRect(0,0,w,h);
  glow(w*.5,h*.68,w*.44,'5,17,35',.76);
 }
-render();stadium();new ResizeObserver(stadium).observe(document.querySelector('canvas'));sync();
+function start(){
+requested=new URLSearchParams(location.search).get('match');
+choose(matches.find(f=>f.id===requested)||match);
+stadium();new ResizeObserver(stadium).observe(document.querySelector('canvas'));
+if(requested && requested!==match.id && /^[1-9]\d{0,8}$/.test(requested))openId(requested);
+loadMatches();
+setInterval(()=>{if(!document.hidden)loadMatches()},180000);
+setInterval(()=>{if(!document.hidden&&data.fast&&!finish())board()},5000);
+}
+let requested;
+start();

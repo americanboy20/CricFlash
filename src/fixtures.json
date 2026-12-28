@@ -1,0 +1,254 @@
+[
+  {
+    "id": "151668",
+    "teams": [
+      {
+        "code": "IND",
+        "name": "India",
+        "id": 2,
+        "board": "6"
+      },
+      {
+        "code": "SL",
+        "name": "Sri Lanka",
+        "id": 5,
+        "board": "8"
+      }
+    ],
+    "start": 1798378200000,
+    "end": 1798391093586,
+    "venue": "Maharashtra Cricket Association Stadium, Pune",
+    "city": "Pune",
+    "hi": "पुणे",
+    "desc": "3rd T20I",
+    "series": "Sri Lanka in India",
+    "format": "T20I",
+    "bcci": "a22a8c66-5014-4f14-9ce8-dd38bb7f6c5a",
+    "boardId": "237267",
+    "complete": true
+  },
+  {
+    "id": "151679",
+    "teams": [
+      {
+        "code": "IND",
+        "name": "India",
+        "id": 2,
+        "board": "6"
+      },
+      {
+        "code": "ZIM",
+        "name": "Zimbabwe",
+        "id": 12,
+        "board": "9"
+      }
+    ],
+    "start": 1798965000000,
+    "end": 1798993800000,
+    "venue": "Eden Gardens, Kolkata",
+    "city": "Kolkata",
+    "hi": "कोलकाता",
+    "desc": "1st ODI",
+    "series": "Zimbabwe in India",
+    "format": "ODI",
+    "bcci": "99495e36-73b6-4bb7-a58a-580bedadb400",
+    "boardId": "237268",
+    "complete": false
+  },
+  {
+    "id": "151690",
+    "teams": [
+      {
+        "code": "IND",
+        "name": "India",
+        "id": 2,
+        "board": "6"
+      },
+      {
+        "code": "ZIM",
+        "name": "Zimbabwe",
+        "id": 12,
+        "board": "9"
+      }
+    ],
+    "start": 1799224200000,
+    "end": 1799253000000,
+    "venue": "Rajiv Gandhi International Stadium, Hyderabad",
+    "city": "Hyderabad",
+    "hi": "हैदराबाद",
+    "desc": "2nd ODI",
+    "series": "Zimbabwe in India",
+    "format": "ODI",
+    "bcci": "be5cff62-d78a-4c9d-af94-0f66297b0cd1",
+    "boardId": "237269",
+    "complete": false
+  },
+  {
+    "id": "151701",
+    "teams": [
+      {
+        "code": "IND",
+        "name": "India",
+        "id": 2,
+        "board": "6"
+      },
+      {
+        "code": "ZIM",
+        "name": "Zimbabwe",
+        "id": 12,
+        "board": "9"
+      }
+    ],
+    "start": 1799483400000,
+    "end": 1799512200000,
+    "venue": "Wankhede Stadium, Mumbai",
+    "city": "Mumbai",
+    "hi": "मुंबई",
+    "desc": "3rd ODI",
+    "series": "Zimbabwe in India",
+    "format": "ODI",
+    "bcci": "e283c117-c004-43fc-8df0-14a8927abe80",
+    "boardId": "237270",
+    "complete": false
+  },
+  {
+    "id": "151712",
+    "teams": [
+      {
+        "code": "IND",
+        "name": "India",
+        "id": 2,
+        "board": "6"
+      },
+      {
+        "code": "AUS",
+        "name": "Australia",
+        "id": 4,
+        "board": "2"
+      }
+    ],
+    "start": 1800504000000,
+    "end": 1800874800000,
+    "venue": "Vidarbha Cricket Association Stadium, Nagpur",
+    "city": "Nagpur",
+    "hi": "नागपुर",
+    "desc": "1st Test",
+    "series": "Australia in India",
+    "format": "Test",
+    "bcci": "02155f5a-753d-416f-9fba-65735127face",
+    "boardId": "237271",
+    "complete": false
+  },
+  {
+    "id": "151713",
+    "teams": [
+      {
+        "code": "IND",
+        "name": "India",
+        "id": 2,
+        "board": "6"
+      },
+      {
+        "code": "AUS",
+        "name": "Australia",
+        "id": 4,
+        "board": "2"
+      }
+    ],
+    "start": 1801195200000,
+    "end": 1801566000000,
+    "venue": "MA Chidambaram Stadium, Chepauk, Chennai",
+    "city": "Chennai",
+    "hi": "चेन्नई",
+    "desc": "2nd Test",
+    "series": "Australia in India",
+    "format": "Test",
+    "bcci": "51fa3f36-2860-4ee6-86e9-3e70c56559d7",
+    "boardId": "237272",
+    "complete": false
+  },
+  {
+    "id": "151724",
+    "teams": [
+      {
+        "code": "IND",
+        "name": "India",
+        "id": 2,
+        "board": "6"
+      },
+      {
+        "code": "AUS",
+        "name": "Australia",
+        "id": 4,
+        "board": "2"
+      }
+    ],
+    "start": 1802316600000,
+    "end": 1802687400000,
+    "venue": "Barsapara Cricket Stadium, Guwahati",
+    "city": "Guwahati",
+    "hi": "गुवाहाटी",
+    "desc": "3rd Test",
+    "series": "Australia in India",
+    "format": "Test",
+    "bcci": "69a4ca6b-061f-495f-9ded-4b28d578921b",
+    "boardId": "237273",
+    "complete": false
+  },
+  {
+    "id": "151735",
+    "teams": [
+      {
+        "code": "IND",
+        "name": "India",
+        "id": 2,
+        "board": "6"
+      },
+      {
+        "code": "AUS",
+        "name": "Australia",
+        "id": 4,
+        "board": "2"
+      }
+    ],
+    "start": 1803009600000,
+    "end": 1803380400000,
+    "venue": "JSCA International Stadium Complex, Ranchi",
+    "city": "Ranchi",
+    "hi": "राँची",
+    "desc": "4th Test",
+    "series": "Australia in India",
+    "format": "Test",
+    "bcci": "a60a0905-21d8-4e8b-8062-2a8238c276dd",
+    "boardId": "237274",
+    "complete": false
+  },
+  {
+    "id": "151746",
+    "teams": [
+      {
+        "code": "IND",
+        "name": "India",
+        "id": 2,
+        "board": "6"
+      },
+      {
+        "code": "AUS",
+        "name": "Australia",
+        "id": 4,
+        "board": "2"
+      }
+    ],
+    "start": 1803700800000,
+    "end": 1804071600000,
+    "venue": "Narendra Modi Stadium, Ahmedabad",
+    "city": "Ahmedabad",
+    "hi": "अहमदाबाद",
+    "desc": "5th Test",
+    "series": "Australia in India",
+    "format": "Test",
+    "bcci": "49e86c1d-2f75-4c9a-92c1-9adb187e3eb5",
+    "boardId": "237275",
+    "complete": false
+  }
+]
